@@ -1,0 +1,250 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>jungle-leopard panel settings</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&display=swap">
+<style>
+  :root{ --bg: oklch(0.135 0.014 55); --hue: 55; }
+  *{ box-sizing: border-box; }
+  html,body{ margin:0; padding:0; background:#000; }
+  body{
+    font-family:'JetBrains Mono', ui-monospace, monospace;
+    min-height:100vh; display:flex; justify-content:center; padding:40px 20px;
+    --fg: oklch(0.8 0.16 var(--hue));
+    --fg-bright: oklch(0.88 0.17 var(--hue));
+    --fg-dim: oklch(0.45 0.08 var(--hue));
+    --line: oklch(0.35 0.07 var(--hue));
+    background: var(--bg);
+    color: var(--fg);
+  }
+  .card{ width:100%; max-width:480px; }
+  h1{ font-size:20px; letter-spacing:0.1em; text-transform:uppercase; color:var(--fg-bright); margin:0 0 4px; }
+  .sub{ font-size:13px; color:var(--fg-dim); margin-bottom:28px; }
+  fieldset{ border:1px solid var(--line); border-radius:0; padding:18px; margin-bottom:20px; }
+  legend{ font-size:12px; font-weight:700; letter-spacing:0.2em; text-transform:uppercase; color:var(--fg-bright); padding:0 8px; }
+  label{ display:block; font-size:13px; letter-spacing:0.05em; color:var(--fg-dim); margin:14px 0 6px; }
+  label:first-of-type{ margin-top:0; }
+  input[type=text], input[type=number]{
+    width:100%; background:transparent; border:1px solid var(--line); color:var(--fg-bright);
+    font-family:inherit; font-size:15px; padding:8px 10px;
+  }
+  input[type=range]{ width:100%; accent-color: var(--fg); }
+  input[type=color]{ width:100%; height:38px; background:transparent; border:1px solid var(--line); padding:2px; cursor:pointer; }
+  select{
+    width:100%; background:var(--bg); border:1px solid var(--line); color:var(--fg-bright);
+    font-family:inherit; font-size:15px; padding:8px 10px;
+  }
+  .row2{ display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  .hue-row{ display:flex; align-items:center; gap:12px; }
+  .swatch{ width:32px; height:32px; flex-shrink:0; border:1px solid var(--line); background:oklch(0.78 0.16 var(--hue)); }
+  .hue-val{ width:40px; text-align:right; color:var(--fg-bright); font-size:14px; }
+  button{
+    width:100%; background:none; border:1px solid var(--fg); color:var(--fg-bright);
+    font-family:inherit; font-size:14px; font-weight:700; letter-spacing:0.2em; text-transform:uppercase;
+    padding:12px; cursor:pointer;
+  }
+  button:hover{ background:oklch(0.8 0.16 var(--hue) / 0.12); }
+  .status{ margin-top:12px; font-size:13px; color:var(--fg-dim); text-align:center; min-height:18px; }
+  .hint{ font-size:11px; color:var(--fg-dim); margin-top:6px; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Panel Settings</h1>
+  <div class="sub">jungle-leopard USB panel configuration</div>
+
+  <fieldset>
+    <legend>Appearance</legend>
+    <label>Theme</label>
+    <select id="theme">
+      <option value="v1">Cassette V1 (original)</option>
+      <option value="v2">Cassette V2 (multi-colour, compact)</option>
+    </select>
+    <label>Orientation</label>
+    <select id="orientation">
+      <option value="normal">Normal</option>
+      <option value="flipped">Upside Down</option>
+    </select>
+    <label>Phosphor Color (hue)</label>
+    <div class="hue-row">
+      <input type="range" id="hue" min="0" max="360" step="1">
+      <div class="swatch" id="swatch"></div>
+      <div class="hue-val" id="hue-val">55</div>
+    </div>
+    <div class="hint">0 = amber, ~130 = green, ~230 = blue, ~25 = red</div>
+    <label>Content Margin</label>
+    <div class="hue-row">
+      <input type="range" id="margin" min="0" max="40" step="1">
+      <div class="hue-val" id="margin-val">26</div>
+    </div>
+    <div class="hint">Space between content and the panel edges. 0 = flush with bezel.</div>
+    <label>Album Art Style (V2)</label>
+    <select id="art_style">
+      <option value="compact">Compact (rectangle)</option>
+      <option value="square">Full Size (square)</option>
+    </select>
+    <label>Font Size</label>
+    <div class="hue-row">
+      <input type="range" id="font_scale_pct" min="-20" max="40" step="5">
+      <div class="hue-val" id="font_scale_pct-val">0%</div>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Colors</legend>
+    <label>Remote Stats Accent</label>
+    <input type="color" id="accent_cyan">
+    <label>Weather Accent</label>
+    <input type="color" id="accent_blue">
+    <label>Event Log Accent</label>
+    <input type="color" id="accent_violet">
+    <label>Warning Color</label>
+    <input type="color" id="warn_color">
+    <label>Critical Color</label>
+    <input type="color" id="hot_color">
+    <div class="hint">Accent colors used by the V2 theme. Warning/critical colors are used by both themes for heat alerts.</div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Heat Warning Thresholds (&deg;C)</legend>
+    <div class="row2">
+      <div>
+        <label>Warn at</label>
+        <input type="number" id="warn_temp">
+      </div>
+      <div>
+        <label>Hot at</label>
+        <input type="number" id="hot_temp">
+      </div>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Text Marquee</legend>
+    <label>Scroll Speed</label>
+    <div class="hue-row">
+      <input type="range" id="marquee_speed" min="0.25" max="4" step="0.25">
+      <div class="hue-val" id="marquee_speed-val">1.0x</div>
+    </div>
+    <div class="hint">1.0x = default pace. Higher = faster scroll, lower = slower.</div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Weather Location</legend>
+    <label>City (for wttr.in)</label>
+    <input type="text" id="weather_location" placeholder="e.g. Ogden,Calgary">
+    <div class="row2">
+      <div>
+        <label>Latitude (for air quality)</label>
+        <input type="number" step="0.0001" id="weather_lat">
+      </div>
+      <div>
+        <label>Longitude (for air quality)</label>
+        <input type="number" step="0.0001" id="weather_lon">
+      </div>
+    </div>
+    <div class="hint">Location changes take effect within 20 minutes (weather poll interval).</div>
+  </fieldset>
+
+  <button id="save">Save</button>
+  <div class="status" id="status"></div>
+</div>
+
+<script>
+var hueInput = document.getElementById('hue');
+var swatch = document.getElementById('swatch');
+var hueVal = document.getElementById('hue-val');
+
+function updateSwatch() {
+  var h = hueInput.value;
+  document.body.style.setProperty('--hue', h);
+  hueVal.textContent = h;
+}
+hueInput.addEventListener('input', updateSwatch);
+
+var marginInput = document.getElementById('margin');
+var marginVal = document.getElementById('margin-val');
+marginInput.addEventListener('input', function () {
+  marginVal.textContent = marginInput.value;
+});
+
+var fontScaleInput = document.getElementById('font_scale_pct');
+var fontScaleVal = document.getElementById('font_scale_pct-val');
+fontScaleInput.addEventListener('input', function () {
+  fontScaleVal.textContent = fontScaleInput.value + '%';
+});
+
+var marqueeInput = document.getElementById('marquee_speed');
+var marqueeVal = document.getElementById('marquee_speed-val');
+marqueeInput.addEventListener('input', function () {
+  marqueeVal.textContent = Number(marqueeInput.value).toFixed(2) + 'x';
+});
+
+async function load() {
+  try {
+    var res = await fetch('config.json?t=' + Date.now(), { cache: 'no-store' });
+    var cfg = await res.json();
+    document.getElementById('theme').value = cfg.theme ?? 'v1';
+    document.getElementById('orientation').value = cfg.orientation ?? 'normal';
+    marginInput.value = cfg.margin ?? 26;
+    marginVal.textContent = marginInput.value;
+    document.getElementById('art_style').value = cfg.art_style ?? 'compact';
+    fontScaleInput.value = cfg.font_scale_pct ?? 0;
+    fontScaleVal.textContent = fontScaleInput.value + '%';
+    document.getElementById('accent_cyan').value = cfg.accent_cyan ?? '#4cdbe3';
+    document.getElementById('accent_blue').value = cfg.accent_blue ?? '#61c3f9';
+    document.getElementById('accent_violet').value = cfg.accent_violet ?? '#d892e8';
+    document.getElementById('warn_color').value = cfg.warn_color ?? '#ff9639';
+    document.getElementById('hot_color').value = cfg.hot_color ?? '#ff6a65';
+    hueInput.value = cfg.hue ?? 55;
+    document.getElementById('warn_temp').value = cfg.warn_temp ?? 70;
+    document.getElementById('hot_temp').value = cfg.hot_temp ?? 85;
+    document.getElementById('weather_location').value = cfg.weather_location ?? '';
+    document.getElementById('weather_lat').value = cfg.weather_lat ?? '';
+    document.getElementById('weather_lon').value = cfg.weather_lon ?? '';
+    marqueeInput.value = cfg.marquee_speed ?? 1;
+    marqueeVal.textContent = Number(marqueeInput.value).toFixed(2) + 'x';
+    updateSwatch();
+  } catch (e) {
+    document.getElementById('status').textContent = 'Could not load current config.';
+  }
+}
+
+document.getElementById('save').addEventListener('click', async function () {
+  var cfg = {
+    theme: document.getElementById('theme').value,
+    orientation: document.getElementById('orientation').value,
+    margin: Number(marginInput.value),
+    art_style: document.getElementById('art_style').value,
+    font_scale_pct: Number(fontScaleInput.value),
+    accent_cyan: document.getElementById('accent_cyan').value,
+    accent_blue: document.getElementById('accent_blue').value,
+    accent_violet: document.getElementById('accent_violet').value,
+    warn_color: document.getElementById('warn_color').value,
+    hot_color: document.getElementById('hot_color').value,
+    hue: Number(hueInput.value),
+    warn_temp: Number(document.getElementById('warn_temp').value),
+    hot_temp: Number(document.getElementById('hot_temp').value),
+    weather_location: document.getElementById('weather_location').value,
+    weather_lat: Number(document.getElementById('weather_lat').value),
+    weather_lon: Number(document.getElementById('weather_lon').value),
+    marquee_speed: Number(marqueeInput.value),
+  };
+  var status = document.getElementById('status');
+  try {
+    var res = await fetch('/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cfg),
+    });
+    status.textContent = res.ok ? 'Saved. Panel picks it up within ~2s.' : 'Save failed.';
+  } catch (e) {
+    status.textContent = 'Save failed: ' + e;
+  }
+});
+
+load();
+</script>
+</body>
+</html>

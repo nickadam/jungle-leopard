@@ -1,0 +1,523 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>jungle-leopard panel</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&display=swap">
+<style>
+  :root{ --bg: oklch(0.135 0.014 55); --hue: 55; }
+  *{ box-sizing: border-box; }
+  html,body{ margin:0; padding:0; background:#000; }
+  body{ font-family:'JetBrains Mono', ui-monospace, monospace; }
+  .panel{
+    position:relative; width:462px; height:1920px; overflow:hidden;
+    --fg: oklch(0.8 0.16 var(--hue));
+    --fg-bright: oklch(0.88 0.17 var(--hue));
+    --fg-dim: oklch(0.45 0.08 var(--hue));
+    --line: oklch(0.35 0.07 var(--hue));
+    --margin: 26px;
+    --font-scale: 1;
+    --warn-color: oklch(0.78 0.17 55);
+    --hot-color: oklch(0.72 0.19 25);
+    background: var(--bg);
+    color: var(--fg);
+    display:flex; flex-direction:column;
+  }
+  .panel.flipped{ transform:rotate(180deg); }
+  .vignette{ position:absolute; inset:0; pointer-events:none; z-index:3;
+    background: radial-gradient(120% 90% at 50% 50%, transparent 55%, oklch(0 0 0 / 0.55) 100%); }
+  .scanlines{ position:absolute; inset:0; pointer-events:none; z-index:3; opacity:0.5;
+    background-image: repeating-linear-gradient(0deg, oklch(0 0 0 / 0.35) 0px, oklch(0 0 0 / 0.35) 1px, transparent 1px, transparent 3px); }
+  .header{ position:relative; display:flex; align-items:center; gap:10px; padding:26px var(--margin) 0 var(--margin); }
+  .header-label{ font-size:calc(17px * var(--font-scale, 1)); font-weight:700; letter-spacing:0.24em; text-transform:uppercase; }
+  .reel{ animation: reel-spin 8s steps(12) infinite; }
+  .rule{ position:relative; margin:14px var(--margin) 0 var(--margin); border-top:1px solid var(--line); }
+  .art-wrap{ position:relative; padding:20px var(--margin) 0 var(--margin); }
+  .art-frame{ position:relative; width:414px; height:414px; border:3px double var(--fg); padding:6px; }
+  .art-inner{ position:relative; width:100%; height:100%; overflow:hidden; background:#000; }
+  .art-img{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:1; transition:opacity 0.3s; }
+  .art-img.hidden{ opacity:0; }
+  .panel.paused .art-wrap{ display:none; }
+  .panel.paused .reel{ animation-play-state:paused; }
+  .panel.paused .marquee-text.marquee{ animation-play-state:paused; }
+  .track{ position:relative; padding:20px var(--margin) 0 var(--margin); }
+  .progress-wrap{ margin-top:16px; }
+  .progress-bar-row{ width:100%; overflow:hidden; white-space:nowrap; letter-spacing:-1px; font-size:calc(11px * var(--font-scale, 1)); color:var(--fg-bright); }
+  .progress-fill-track{ display:none; }
+  .progress-times{ display:flex; justify-content:space-between; margin-top:4px; font-size:calc(14px * var(--font-scale, 1)); color:var(--fg-dim); }
+  .val.warn{ color: var(--warn-color); }
+  .val.hot{ color: var(--hot-color); text-shadow:0 0 6px var(--hot-color); }
+  .bar.warn{ color: var(--warn-color); }
+  .bar.hot{ color: var(--hot-color); }
+  .marquee-wrap{ overflow:hidden; white-space:nowrap; }
+  .marquee-text{ white-space:nowrap; display:inline-block; }
+  .marquee-text.marquee{ animation-name: marquee-scroll; animation-iteration-count: infinite;
+    animation-timing-function: steps(var(--marquee-steps, 20)); animation-duration: var(--marquee-dur, 8s); }
+  @keyframes marquee-scroll {
+    0%, 10% { transform: translateX(0); }
+    45%, 55% { transform: translateX(var(--marquee-shift, 0)); }
+    90%, 100% { transform: translateX(0); }
+  }
+  .track-title{ font-size:calc(24px * var(--font-scale, 1)); font-weight:800; letter-spacing:0.04em; line-height:1.2; color:var(--fg-bright); text-transform:uppercase;
+    text-shadow:0 0 6px oklch(0.8 0.16 var(--hue) / 0.5); }
+  .track-artist{ margin-top:5px; font-size:calc(19px * var(--font-scale, 1)); font-weight:500; letter-spacing:0.06em; color:var(--fg); text-transform:uppercase; }
+  .track-album{ margin-top:3px; font-size:calc(17px * var(--font-scale, 1)); letter-spacing:0.08em; color:var(--fg-dim); }
+  .section{ position:relative; padding:26px var(--margin) 0 var(--margin); }
+  .section-head{ display:flex; align-items:center; gap:8px; font-size:calc(17px * var(--font-scale, 1)); font-weight:700; letter-spacing:0.2em; color:var(--fg-bright); margin-bottom:16px; }
+  .section-head .rule-fill{ flex:1; border-top:1px dashed var(--line); transform:translateY(-1px); }
+  .rows{ display:flex; flex-direction:column; gap:12px; font-size:calc(20px * var(--font-scale, 1)); letter-spacing:0.02em; }
+  .row{ display:flex; justify-content:space-between; }
+  .bar{ color:var(--fg-bright); }
+  .val{ color:var(--fg-bright); }
+  .log-section{ position:relative; padding:26px var(--margin) 0 var(--margin); flex:1; min-height:0; display:flex; flex-direction:column; }
+  .log{ flex:1; min-height:0; overflow:hidden; display:flex; flex-direction:column; gap:12px; }
+  .log-entry{ display:flex; flex-direction:column; gap:2px; }
+  .log-head{ display:flex; align-items:center; gap:10px; font-size:calc(12px * var(--font-scale, 1)); font-weight:700; letter-spacing:0.14em; color:var(--fg-bright); text-transform:uppercase; }
+  .log-head .rule-fill{ flex:1; border-top:1px dashed var(--line); transform:translateY(-1px); }
+  .log-source::before{ content:"\25B8 "; }
+  .log-time{ flex-shrink:0; color:var(--fg-dim); font-weight:400; letter-spacing:0.1em; }
+  .log-text{ font-size:calc(16px * var(--font-scale, 1)); font-weight:500; color:var(--fg); padding-left:14px;
+    display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+  .footer{ position:relative; padding:22px var(--margin) 26px var(--margin); }
+  .hazard{ height:6px; background:repeating-linear-gradient(-45deg, var(--fg-dim) 0, var(--fg-dim) 6px, transparent 6px, transparent 12px);
+    opacity:0.6; margin-bottom:12px; animation: hazard-march 4.8s steps(6) infinite; }
+  .footer-row{ display:flex; justify-content:space-between; font-size:calc(14px * var(--font-scale, 1)); letter-spacing:0.18em; color:var(--fg-dim); }
+  .header-clock{ margin-left:auto; font-size:calc(20px * var(--font-scale, 1)); font-weight:700; letter-spacing:0.12em; color:var(--fg-bright); }
+  @keyframes reel-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  @keyframes hazard-march { from { background-position: 0 0; } to { background-position: 12px 12px; } }
+
+  /* Theme V2 - multi-colour compact skin, toggled via .theme-v2 on #panel */
+  .panel.theme-v2{ --bg: oklch(0.115 0.018 250); }
+  .theme-v2{ --accent-cyan: oklch(0.82 0.12 200); --accent-blue: oklch(0.78 0.12 235); --accent-violet: oklch(0.76 0.14 320); }
+  .theme-v2 #system-section, .theme-v2 #serverbox-section{ display:none; }
+  .theme-v2 .section-head{ display:flex; align-items:stretch; gap:0; }
+  .theme-v2 .section-head > span{ display:none; }
+  .theme-v2 .section-head::before{ content:attr(data-tab); display:flex; align-items:center; flex-shrink:0; background:var(--tab-accent, var(--fg-bright));
+    color:oklch(0.16 0.01 0); font-size:calc(13px * var(--font-scale, 1)); font-weight:800; letter-spacing:0.16em; padding:6px 12px; }
+  .theme-v2 .section-head::after{ background-color:var(--tab-accent, var(--fg-bright)); }
+  .theme-v2 #media-section{ position:relative; margin:0 var(--margin) 0 var(--margin); }
+  .theme-v2 .art-wrap{ padding:0; }
+  .theme-v2 .art-frame{ width:100%; height:180px; }
+  .theme-v2.art-square .art-frame{ height:auto; aspect-ratio:1/1; }
+  .theme-v2 .art-frame::after{ content:""; position:absolute; inset:auto 0 0 0; height:75%;
+    background:linear-gradient(to top, oklch(0 0 0 / 0.92), oklch(0 0 0 / 0.5) 60%, transparent); pointer-events:none; }
+  .panel.theme-v2.paused .art-wrap{ display:block; }
+  .theme-v2 .track{ position:absolute; left:0; right:0; bottom:8px; padding:0 12px; z-index:1; }
+  .theme-v2 .header, .theme-v2 .rule{ display:none; }
+  .theme-v2 .progress-wrap{ margin-top:6px; display:flex; align-items:center; gap:8px; }
+  .theme-v2 .progress-times{ display:contents; }
+  .theme-v2 #pos-time{ order:0; }
+  .theme-v2 #len-time{ order:2; }
+  .theme-v2 .track-title{ font-size:calc(17px * var(--font-scale, 1)); color:#fff; text-shadow:0 1px 4px rgba(0,0,0,0.85); }
+  .theme-v2 .track-artist{ font-size:calc(13px * var(--font-scale, 1)); color:#eee; text-shadow:0 1px 4px rgba(0,0,0,0.85); }
+  .theme-v2 .track-album{ font-size:calc(11px * var(--font-scale, 1)); color:#ccc; text-shadow:0 1px 4px rgba(0,0,0,0.85); }
+  .theme-v2 .progress-bar-row{ order:1; flex:1; width:auto; }
+  .theme-v2 #progress-bar-text{ display:none; }
+  .theme-v2 .progress-fill-track{ display:block; width:100%; height:4px; border-radius:2px; background:rgba(255,255,255,0.3); overflow:hidden; }
+  .theme-v2 .progress-fill{ height:100%; background:#fff; }
+  .theme-v2 .progress-times{ font-size:calc(10px * var(--font-scale, 1)); color:#ddd; }
+  .stats-v2{ display:none; }
+  .theme-v2 .stats-v2{ display:block; position:relative; padding:22px var(--margin) 0 var(--margin); }
+  .tab-v2{ display:flex; align-items:stretch; width:100%; background:var(--accent, var(--fg-bright)); margin-bottom:12px; }
+  .tab-v2 span{ display:flex; align-items:center; flex-shrink:0; color:oklch(0.16 0.01 0);
+    font-size:calc(13px * var(--font-scale, 1)); font-weight:800; letter-spacing:0.16em; padding:6px 12px; }
+  .tab-v2::after{ background-color:var(--accent, var(--fg-bright)); }
+  .theme-v2 .section-head::after, .tab-v2::after{
+    content:""; flex:1;
+    background-image: repeating-linear-gradient(-45deg, oklch(0.16 0.01 0 / 0.35) 0, oklch(0.16 0.01 0 / 0.35) 6px, transparent 6px, transparent 12px);
+    animation: hazard-march 4.8s steps(6) infinite;
+  }
+  .gauge-grid{ display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  .gauge-grid.cols-2{ grid-template-columns:repeat(2,1fr); }
+  .gauge-grid + .tab-v2{ margin-top:18px; }
+  .gauge{ border:1px solid var(--line); padding:8px 10px; }
+  .gauge-top{ display:flex; justify-content:space-between; gap:6px; font-size:calc(11px * var(--font-scale, 1)); letter-spacing:0.06em; color:var(--fg-dim); text-transform:uppercase; }
+  .gauge-label{ font-size:calc(13px * var(--font-scale, 1)); font-weight:800; color:var(--fg-bright); }
+  .gauge-val{ color:var(--fg-bright); font-weight:700; font-size:calc(15px * var(--font-scale, 1)); }
+  .gauge-bar{ display:flex; gap:2px; margin-top:6px; height:10px; }
+  .gauge-bar .seg{ flex:1; border-radius:1px; background:oklch(0.28 0.02 90); }
+  .gauge-bar .seg.on{ background:oklch(0.78 0.15 calc(142 - (var(--i) * 12))); }
+  .gauge-sub{ margin-top:4px; font-size:calc(12px * var(--font-scale, 1)); font-weight:700; color:var(--fg-bright); }
+  .gauge.warn{ border-color:var(--warn-color); }
+  .gauge.warn .gauge-bar .seg.on{ background:var(--warn-color); }
+  .gauge.warn .gauge-sub{ color:var(--warn-color); }
+  .gauge.hot{ border-color:var(--hot-color); }
+  .gauge.hot .gauge-bar .seg.on{ background:var(--hot-color); }
+  .gauge.hot .gauge-sub{ color:var(--hot-color); text-shadow:0 0 6px var(--hot-color); }
+  .theme-v2 .log-source{ color:var(--src-color, var(--fg-bright)); }
+</style>
+</head>
+<body>
+<div class="panel" id="panel">
+  <div class="vignette"></div>
+  <div class="scanlines"></div>
+
+  <div class="header">
+    <svg width="20" height="20" viewBox="0 0 20 20">
+      <g class="reel" style="transform-origin:10px 10px;">
+        <circle cx="10" cy="10" r="9" fill="#0a0a0a" stroke="currentColor" stroke-width="1"/>
+        <circle cx="10" cy="10" r="6.6" fill="none" stroke="currentColor" stroke-width="0.5" opacity="0.5"/>
+        <circle cx="10" cy="10" r="4.6" fill="none" stroke="currentColor" stroke-width="0.5" opacity="0.5"/>
+        <circle cx="10" cy="10" r="3" fill="currentColor"/>
+        <line x1="10" y1="10" x2="10" y2="7.3" stroke="#0a0a0a" stroke-width="0.8"/>
+        <circle cx="10" cy="10" r="0.8" fill="#0a0a0a"/>
+      </g>
+    </svg>
+    <div class="header-label" id="header-label">Now Playing</div>
+    <div class="header-clock" id="header-clock">00:00</div>
+  </div>
+  <div class="rule"></div>
+
+  <div id="media-section">
+    <div class="art-wrap">
+      <div class="art-frame">
+        <div class="art-inner">
+          <img class="art-img" id="art-img" src="album_art.jpg" onerror="this.classList.add('hidden')">
+        </div>
+      </div>
+    </div>
+
+    <div class="track">
+      <div class="marquee-wrap"><div class="track-title marquee-text" id="t-title">&mdash;</div></div>
+      <div class="marquee-wrap"><div class="track-artist marquee-text" id="t-artist">&mdash;</div></div>
+      <div class="marquee-wrap"><div class="track-album marquee-text" id="t-album"></div></div>
+      <div class="progress-wrap">
+        <div class="progress-bar-row" id="progress-bar">
+          <span id="progress-bar-text"></span>
+          <div class="progress-fill-track"><div class="progress-fill" id="progress-fill"></div></div>
+        </div>
+        <div class="progress-times">
+          <span id="pos-time">0:00</span>
+          <span id="len-time">0:00</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section" id="system-section">
+    <div class="section-head"><span>&#9484;&#9472;[ SYSTEM ]</span><span class="rule-fill"></span><span>&#9472;&#9488;</span></div>
+    <div class="rows">
+      <div class="row"><span>CPU&nbsp;&nbsp;<span class="bar" id="cpu-bar"></span></span><span class="val" id="cpu-val">&#8212;</span></div>
+      <div class="row"><span>GPU&nbsp;&nbsp;<span class="bar" id="gpu-bar"></span></span><span class="val" id="gpu-val">&#8212;</span></div>
+      <div class="row"><span>RAM&nbsp;&nbsp;<span class="bar" id="ram-bar"></span></span><span class="val" id="ram-val">&#8212;</span></div>
+    </div>
+  </div>
+
+  <div class="section" id="serverbox-section">
+    <div class="section-head"><span>&#9484;&#9472;[ SERVERBOX ]</span><span class="rule-fill"></span><span>&#9472;&#9488;</span></div>
+    <div class="rows">
+      <div class="row"><span>CPU&nbsp;&nbsp;<span class="bar" id="srv-cpu-bar"></span></span><span class="val" id="srv-cpu-val">&#8212;</span></div>
+      <div class="row"><span>RAM&nbsp;&nbsp;<span class="bar" id="srv-ram-bar"></span></span><span class="val" id="srv-ram-val">&#8212;</span></div>
+    </div>
+  </div>
+
+  <div class="stats-v2">
+    <div class="tab-v2"><span>CRAIG-PC</span></div>
+    <div class="gauge-grid">
+      <div class="gauge" id="v2-cpu-gauge">
+        <div class="gauge-top"><span class="gauge-label">CPU</span><span class="gauge-val" id="v2-cpu-val">&#8212;</span></div>
+        <div class="gauge-bar" id="v2-cpu-bar"></div>
+        <div class="gauge-sub" id="v2-cpu-sub">&#8212;</div>
+      </div>
+      <div class="gauge" id="v2-gpu-gauge">
+        <div class="gauge-top"><span class="gauge-label">GPU</span><span class="gauge-val" id="v2-gpu-val">&#8212;</span></div>
+        <div class="gauge-bar" id="v2-gpu-bar"></div>
+        <div class="gauge-sub" id="v2-gpu-sub">&#8212;</div>
+      </div>
+      <div class="gauge">
+        <div class="gauge-top"><span class="gauge-label">RAM</span><span class="gauge-val" id="v2-ram-val">&#8212;</span></div>
+        <div class="gauge-bar" id="v2-ram-bar"></div>
+      </div>
+    </div>
+    <div class="tab-v2" style="--accent:var(--accent-cyan)"><span>SERVERBOX</span></div>
+    <div class="gauge-grid cols-2">
+      <div class="gauge">
+        <div class="gauge-top"><span class="gauge-label">CPU</span><span class="gauge-val" id="v2-srv-cpu-val">&#8212;</span></div>
+        <div class="gauge-bar" id="v2-srv-cpu-bar"></div>
+      </div>
+      <div class="gauge">
+        <div class="gauge-top"><span class="gauge-label">RAM</span><span class="gauge-val" id="v2-srv-ram-val">&#8212;</span></div>
+        <div class="gauge-bar" id="v2-srv-ram-bar"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-head" data-tab="WEATHER" style="--tab-accent:var(--accent-blue)"><span>&#9484;&#9472;[ WEATHER ]</span><span class="rule-fill"></span><span>&#9472;&#9488;</span></div>
+    <div class="row" style="align-items:center; gap:10px;">
+      <span id="wx-icon" style="display:inline-flex;"></span>
+      <span id="wx">&#8212;</span>
+      <span class="val" id="wx-temp" style="margin-left:auto;">&#8212;</span>
+    </div>
+    <div class="row" style="margin-top:10px; font-size:calc(14px * var(--font-scale, 1)); font-weight:500; color:var(--fg);">
+      <span id="wx-hilo">&#8212;</span>
+      <span id="wx-extra">&#8212;</span>
+    </div>
+  </div>
+
+  <div class="log-section">
+    <div class="section-head" data-tab="EVENT LOG" style="--tab-accent:var(--accent-violet)"><span>&#9484;&#9472;[ EVENT LOG ]</span><span class="rule-fill"></span><span>&#9472;&#9488;</span></div>
+    <div class="log" id="log"></div>
+  </div>
+
+  <div class="footer">
+    <div class="hazard"></div>
+    <div class="footer-row"><span>MOD. D215&#8211;FL7707N</span><span id="clock">00:00:00</span></div>
+  </div>
+</div>
+
+<script>
+function block(pct, width) {
+  width = width || 10;
+  pct = Math.max(0, Math.min(100, pct || 0));
+  var filled = Math.round((pct / 100) * width);
+  return '█'.repeat(filled) + '░'.repeat(width - filled);
+}
+
+function setText(id, text) {
+  var el = document.getElementById(id);
+  if (el) el.textContent = text;
+}
+
+function segBar(id, pct, segs) {
+  segs = segs || 10;
+  pct = Math.max(0, Math.min(100, pct || 0));
+  var on = Math.round((pct / 100) * segs);
+  var html = '';
+  for (var i = 0; i < segs; i++) html += '<span class="seg' + (i < on ? ' on' : '') + '" style="--i:' + i + '"></span>';
+  var el = document.getElementById(id);
+  if (el) el.innerHTML = html;
+}
+
+
+var WARN_TEMP = 70, HOT_TEMP = 85, MARQUEE_SPEED = 1; // overridden by config.json via refresh()
+
+function heatClass(temp) {
+  if (temp == null) return '';
+  if (temp >= HOT_TEMP) return 'hot';
+  if (temp >= WARN_TEMP) return 'warn';
+  return '';
+}
+
+function setHeat(barId, valId, temp) {
+  var cls = heatClass(temp);
+  [barId, valId].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    el.classList.remove('warn', 'hot');
+    if (cls) el.classList.add(cls);
+  });
+}
+
+function formatClock(ms) {
+  var total = Math.max(0, Math.round((ms || 0) / 1000));
+  var m = Math.floor(total / 60), s = total % 60;
+  return m + ':' + String(s).padStart(2, '0');
+}
+
+var WEATHER_ICONS = {
+  sun: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>',
+  cloud: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 17a4 4 0 0 1 .3-8 5 5 0 0 1 9.6-1.6A4.5 4.5 0 0 1 17.5 17H6z"/></svg>',
+  rain: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 14a4 4 0 0 1 .3-8 5 5 0 0 1 9.6-1.6A4.5 4.5 0 0 1 17.5 14H6z"/><path d="M8 18l-1.2 2.4M12 18l-1.2 2.4M16 18l-1.2 2.4"/></svg>',
+  snow: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 14a4 4 0 0 1 .3-8 5 5 0 0 1 9.6-1.6A4.5 4.5 0 0 1 17.5 14H6z"/><path d="M9 18v4M9 19l-1.5 1M9 19l1.5 1M15 18v4M15 19l-1.5 1M15 19l1.5 1"/></svg>',
+  storm: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 13a4 4 0 0 1 .3-8 5 5 0 0 1 9.6-1.6A4.5 4.5 0 0 1 17.5 13H6z"/><path d="M13 13l-3 5h3l-2 4"/></svg>',
+  fog: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 10h16M3 14h18M5 18h14"/></svg>',
+};
+
+function weatherIcon(text) {
+  var t = (text || '').toLowerCase();
+  if (/thunder|storm/.test(t)) return WEATHER_ICONS.storm;
+  if (/snow|sleet|blizzard/.test(t)) return WEATHER_ICONS.snow;
+  if (/rain|drizzle|shower/.test(t)) return WEATHER_ICONS.rain;
+  if (/fog|mist|haze/.test(t)) return WEATHER_ICONS.fog;
+  if (/clear|sunny/.test(t)) return WEATHER_ICONS.sun;
+  return WEATHER_ICONS.cloud;
+}
+
+function relTime(ts) {
+  var diff = Math.floor(Date.now() / 1000) - ts;
+  if (diff < 45) return 'now';
+  if (diff < 3600) return Math.max(1, Math.round(diff / 60)) + 'm ago';
+  if (diff < 86400) return Math.round(diff / 3600) + 'h ago';
+  return Math.round(diff / 86400) + 'd ago';
+}
+
+function updateLog(events, categories) {
+  var log = document.getElementById('log');
+  log.innerHTML = '';
+  (events || []).slice().reverse().forEach(function (ev) {
+    var entry = document.createElement('div');
+    entry.className = 'log-entry';
+
+    var head = document.createElement('div');
+    head.className = 'log-head';
+    var source = document.createElement('span');
+    source.className = 'log-source';
+    source.textContent = (ev.source || 'SYSTEM').toUpperCase();
+    var color = categories && categories[ev.source || 'SYSTEM'];
+    if (color) source.style.setProperty('--src-color', color);
+    var fill = document.createElement('span');
+    fill.className = 'rule-fill';
+    var time = document.createElement('span');
+    time.className = 'log-time';
+    time.textContent = relTime(ev.ts);
+    head.appendChild(source);
+    head.appendChild(fill);
+    head.appendChild(time);
+
+    var text = document.createElement('div');
+    text.className = 'log-text';
+    text.textContent = ev.text;
+
+    entry.appendChild(head);
+    entry.appendChild(text);
+    log.appendChild(entry);
+  });
+}
+
+var lastArtUrl = '';
+
+async function refresh() {
+  try {
+    var res = await fetch('data.json?t=' + Date.now(), { cache: 'no-store' });
+    var d = await res.json();
+
+    if (d.hue != null) document.getElementById('panel').style.setProperty('--hue', d.hue);
+    if (d.warn_temp != null) WARN_TEMP = d.warn_temp;
+    if (d.marquee_speed != null) MARQUEE_SPEED = d.marquee_speed;
+    if (d.hot_temp != null) HOT_TEMP = d.hot_temp;
+    if (d.margin != null) document.getElementById('panel').style.setProperty('--margin', d.margin + 'px');
+    if (d.font_scale_pct != null) document.getElementById('panel').style.setProperty('--font-scale', 1 + d.font_scale_pct / 100);
+    if (d.warn_color) document.getElementById('panel').style.setProperty('--warn-color', d.warn_color);
+    if (d.hot_color) document.getElementById('panel').style.setProperty('--hot-color', d.hot_color);
+    if (d.accent_cyan) document.getElementById('panel').style.setProperty('--accent-cyan', d.accent_cyan);
+    if (d.accent_blue) document.getElementById('panel').style.setProperty('--accent-blue', d.accent_blue);
+    if (d.accent_violet) document.getElementById('panel').style.setProperty('--accent-violet', d.accent_violet);
+    document.getElementById('panel').classList.toggle('theme-v2', d.theme === 'v2');
+    document.getElementById('panel').classList.toggle('flipped', d.orientation === 'flipped');
+    document.getElementById('panel').classList.toggle('art-square', d.art_style === 'square');
+
+    setText('cpu-bar', block(d.cpu_pct)); setText('cpu-val', (d.cpu_pct ?? '--') + '%  ' + (d.cpu_temp ?? '--') + '°C');
+    setHeat('cpu-bar', 'cpu-val', d.cpu_temp);
+    setText('gpu-bar', block(d.gpu_pct)); setText('gpu-val', (d.gpu_pct ?? '--') + '%  ' + (d.gpu_temp ?? '--') + '°C');
+    setHeat('gpu-bar', 'gpu-val', d.gpu_temp);
+    var ramPct = d.ram_total ? (d.ram_used / d.ram_total) * 100 : 0;
+    setText('ram-bar', block(ramPct)); setText('ram-val', (d.ram_used ?? '--') + '/' + (d.ram_total ?? '--') + 'GB');
+
+    setText('srv-cpu-bar', block(d.srv_cpu_pct)); setText('srv-cpu-val', (d.srv_cpu_pct ?? '--') + '%');
+    var srvRamPct = d.srv_ram_total ? (d.srv_ram_used / d.srv_ram_total) * 100 : 0;
+    setText('srv-ram-bar', block(srvRamPct)); setText('srv-ram-val', (d.srv_ram_used ?? '--') + '/' + (d.srv_ram_total ?? '--') + 'GB');
+
+    setText('v2-cpu-val', (d.cpu_pct ?? '--') + '%'); setText('v2-cpu-sub', (d.cpu_temp ?? '--') + '°C');
+    segBar('v2-cpu-bar', d.cpu_pct); setHeat('v2-cpu-gauge', 'v2-cpu-sub', d.cpu_temp);
+    setText('v2-gpu-val', (d.gpu_pct ?? '--') + '%'); setText('v2-gpu-sub', (d.gpu_temp ?? '--') + '°C');
+    segBar('v2-gpu-bar', d.gpu_pct); setHeat('v2-gpu-gauge', 'v2-gpu-sub', d.gpu_temp);
+    setText('v2-ram-val', (d.ram_used != null ? Math.round(d.ram_used) : '--') + '/' + (d.ram_total != null ? Math.round(d.ram_total) : '--'));
+    segBar('v2-ram-bar', ramPct);
+    setText('v2-srv-cpu-val', (d.srv_cpu_pct ?? '--') + '%'); segBar('v2-srv-cpu-bar', d.srv_cpu_pct);
+    setText('v2-srv-ram-val', (d.srv_ram_used ?? '--') + '/' + (d.srv_ram_total ?? '--')); segBar('v2-srv-ram-bar', srvRamPct);
+
+    setText('wx', (d.weather || '--').toUpperCase());
+    document.getElementById('wx-icon').innerHTML = weatherIcon(d.weather);
+    setText('wx-temp', d.weather_temp != null ? d.weather_temp + '°C' : '--');
+    setText('wx-hilo', 'H ' + (d.weather_high ?? '--') + '°  L ' + (d.weather_low ?? '--') + '°');
+    var aqiPart = d.aqi != null ? ('AQI ' + d.aqi + (d.aqi_label ? ' (' + d.aqi_label.toUpperCase() + ')' : '')) : 'AQI --';
+    setText('wx-extra', 'RAIN ' + (d.weather_rain_chance ?? '--') + '%   ' + aqiPart);
+
+    var panel = document.getElementById('panel');
+    var status = d.track_status; // 'playing' | 'paused' | undefined
+    panel.classList.toggle('paused', status === 'paused');
+    setText('header-label', status === 'paused' ? 'Paused' : status === 'playing' ? 'Now Playing' : 'Standby');
+    document.getElementById('media-section').style.display = d.track_title ? '' : 'none';
+
+    setText('t-title', d.track_title || 'NOT PLAYING');
+    setText('t-artist', d.track_artist || '');
+    setText('t-album', d.track_album ? '[ ' + d.track_album + ' ]' : '');
+    updateMarquee();
+
+    if (d.track_title && d.track_length_ms) {
+      var pct = Math.min(100, (d.track_position_ms / d.track_length_ms) * 100);
+      setText('progress-bar-text', block(pct, 72));
+      document.getElementById('progress-fill').style.width = pct + '%';
+      setText('pos-time', formatClock(d.track_position_ms));
+      setText('len-time', formatClock(d.track_length_ms));
+    } else {
+      setText('progress-bar-text', block(0, 72));
+      document.getElementById('progress-fill').style.width = '0%';
+      setText('pos-time', '0:00'); setText('len-time', '0:00');
+    }
+
+    updateLog(d.events, d.categories);
+
+    var artUrl = d.track_title ? ('album_art.jpg?v=' + (d.track_id || '')) : '';
+    var artImg = document.getElementById('art-img');
+    if (artUrl && artUrl !== lastArtUrl) {
+      artImg.src = artUrl;
+      artImg.classList.remove('hidden');
+      lastArtUrl = artUrl;
+    } else if (!d.track_title) {
+      artImg.classList.add('hidden');
+    }
+  } catch (e) { /* keep last good state */ }
+}
+
+// Steps (not linear) on purpose: the panel is only captured at ~3-4fps, so a
+// smooth animation just samples as random jitter. Discrete steps held long
+// enough to be reliably captured read as an intentional, chunky march
+// instead - fits the low-fi aesthetic anyway.
+function applyMarquee(el) {
+  var wrap = el.parentElement;
+  el.classList.remove('marquee');
+  el.style.removeProperty('--marquee-shift');
+  var overflow = el.scrollWidth - wrap.clientWidth;
+  if (overflow > 4) {
+    var shift = -(overflow + 24);
+    // *2: the cycle now travels there-and-back (see marquee-scroll keyframes),
+    // so double the steps to keep per-step distance/duration consistent.
+    var steps = Math.max(8, Math.min(60, Math.round(Math.abs(shift) / 18) * 2));
+    el.style.setProperty('--marquee-shift', shift + 'px');
+    el.style.setProperty('--marquee-steps', steps);
+    // The panel is captured via headless Chromium screenshots, not shown on
+    // a real display - Chromium only advances the CSS animation clock by a
+    // fixed ~16.67ms *per captured frame*, not by real elapsed time. At
+    // jl_tool's ~4.5fps capture rate that's roughly a 21x slowdown versus
+    // what animation-duration nominally says, so a naive duration in
+    // "real" seconds would take many real minutes to visibly move.
+    // Calibrated so a full there-and-back cycle takes ~15-30 real seconds.
+    var CAPTURE_TIME_RATIO = 21.4;
+    var desiredRealSeconds = (70 + Math.abs(shift) / 7.5) / MARQUEE_SPEED;
+    desiredRealSeconds = Math.max(15, Math.min(300, desiredRealSeconds));
+    el.style.setProperty('--marquee-dur', (desiredRealSeconds / CAPTURE_TIME_RATIO).toFixed(2) + 's');
+    el.classList.add('marquee');
+  }
+}
+
+function updateMarquee() {
+  ['t-title', 't-artist', 't-album'].forEach(function (id) {
+    applyMarquee(document.getElementById(id));
+  });
+}
+
+function tick() {
+  var now = new Date();
+  var h12 = now.getHours() % 12 || 12;
+  var ampm = now.getHours() < 12 ? 'AM' : 'PM';
+  var clock12 = h12 + ':' + String(now.getMinutes()).padStart(2, '0') + ' ' + ampm;
+  setText('header-clock', clock12);
+
+  if (document.getElementById('panel').classList.contains('theme-v2')) {
+    setText('clock', clock12);
+  } else {
+    var hhmmss = [now.getHours(), now.getMinutes(), now.getSeconds()]
+      .map(function (n) { return String(n).padStart(2, '0'); }).join(':');
+    setText('clock', hhmmss);
+  }
+}
+
+refresh();
+setInterval(refresh, 2000);
+tick();
+setInterval(tick, 1000);
+</script>
+</body>
+</html>
