@@ -1441,11 +1441,15 @@ func cmdStream() {
 		}
 
 		// Track quality drift so future frames start from the last-used quality.
-		curQual = int(float64(len(jpegBuf)) / float64(maxKB*1024) * float64(qual))
-		if curQual < 20 {
-			curQual = 20
-		} else if curQual > qual {
-			curQual = qual
+		// maxKB == 0 means size-limiting is disabled (see encodeJPEGSized) -
+		// keep quality fixed instead of dividing by zero.
+		if maxKB > 0 {
+			curQual = int(float64(len(jpegBuf)) / float64(maxKB*1024) * float64(qual))
+			if curQual < 20 {
+				curQual = 20
+			} else if curQual > qual {
+				curQual = qual
+			}
 		}
 
 		if err := sendStreamFrame(port, jpegBuf); err != nil {
@@ -1602,6 +1606,13 @@ func cmdBrowserStream(startURL string) {
 		chromedp.Flag("no-sandbox", true), // required when running as root
 		chromedp.Flag("disable-gpu", *fHeadless),
 		chromedp.Flag("disable-software-rasterizer", *fHeadless),
+		// A headless/never-focused tab is treated as backgrounded, which
+		// suspends the CSS animation timeline entirely (getAnimations()
+		// reports playState "running" but currentTime never advances) -
+		// these three stop Chromium from throttling it.
+		chromedp.Flag("disable-background-timer-throttling", true),
+		chromedp.Flag("disable-backgrounding-occluded-windows", true),
+		chromedp.Flag("disable-renderer-backgrounding", true),
 	)
 
 	allocCtx, allocCancel := chromedp.NewExecAllocator(context.Background(), opts...)
@@ -1615,7 +1626,15 @@ func cmdBrowserStream(startURL string) {
 		mode = "vertical"
 	}
 	fmt.Printf("Launching browser %dx%d initial (%s) → %s\n", viewW, viewH, mode, startURL)
-	if err := chromedp.Run(ctx, chromedp.Navigate(startURL)); err != nil {
+	// WindowSize alone doesn't guarantee an exact viewport - headless Chrome
+	// enforces its own minimum window dimensions (observed clamping 462px
+	// wide up to 500px), silently changing the screenshot's actual pixel
+	// size. EmulateViewport sets the CSS viewport directly via CDP,
+	// bypassing that window-size constraint.
+	if err := chromedp.Run(ctx,
+		chromedp.EmulateViewport(int64(viewW), int64(viewH)),
+		chromedp.Navigate(startURL),
+	); err != nil {
 		log.Fatalf("browser init: %v", err)
 	}
 
@@ -1683,14 +1702,27 @@ func cmdBrowserStream(startURL string) {
 			// Landscape: apply panel-rotation compensation via processStreamFrame.
 			jpegBuf, err = processStreamFrame(pngBuf, viewW, viewH, qual, true, maxKB)
 		} else {
-			// Vertical: screenshot is already 462×1920; encode directly and send.
-			// The physical panel rotation displays it correctly without any transform.
+			// Vertical: the wire protocol always expects a 1920x462-shaped
+			// buffer (the panel's fixed native framebuffer) - sending the raw
+			// 462x1920 screenshot directly gets non-uniformly stretched by the
+			// device. Pre-rotate 90° (which also happens to bake in a 180°
+			// flip for this mounting - CCW = CW+180) then feed through the
+			// normal landscape pipeline, which rotates it back.
 			src, _, decErr := image.Decode(bytes.NewReader(pngBuf))
 			if decErr != nil {
 				fmt.Fprintf(os.Stderr, "\ndecode error: %v – skipping\n", decErr)
 				continue
 			}
-			jpegBuf, _, err = encodeJPEGSized(src, qual, maxKB)
+			b := src.Bounds()
+			rgba := image.NewRGBA(b)
+			xdraw.Draw(rgba, b, src, b.Min, xdraw.Src)
+			rotated := rotateImage90CCW(rgba)
+			var rotBuf bytes.Buffer
+			if encErr := png.Encode(&rotBuf, rotated); encErr != nil {
+				fmt.Fprintf(os.Stderr, "\nencode error: %v – skipping\n", encErr)
+				continue
+			}
+			jpegBuf, err = processStreamFrame(rotBuf.Bytes(), viewW, viewH, qual, true, maxKB)
 		}
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "\nframe error: %v – skipping\n", err)

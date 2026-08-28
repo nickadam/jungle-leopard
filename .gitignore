@@ -32,3 +32,12 @@ go.work.sum
 # .vscode/
 
 jl_tool
+__pycache__/
+
+# Runtime state written by the poll scripts / event log, not source
+webpanel/album_art.jpg
+webpanel/categories.json
+webpanel/config.json
+webpanel/data.json
+webpanel/events.json
+webpanel/track.json
